@@ -6,6 +6,8 @@ import matplotlib.patches as patches
 import random
 import numpy as np
 from io import BytesIO
+import subprocess
+import shutil
 
 class VisDroneDataset(Dataset):
     def __init__(self, root: Path, transform=None) -> None:
@@ -71,6 +73,85 @@ class ImageDegradation:
         return degraded
 
 
+class ImageUpscaling:
+    """Upscale images using Real-ESRGAN inference script."""
+    
+    def __init__(self, outscale: float = 3.5):
+        """
+        Initialize Real-ESRGAN upscaler.
+        
+        Args:
+            outscale: Output scale factor (can be arbitrary, e.g., 3.5)
+        """
+        self.outscale = outscale
+        self.inference_script = Path("models/Real-ESRGAN/inference_realesrgan.py")
+        self.input_dir = Path("temp_realesrgan_input")
+        self.output_dir = Path("temp_realesrgan_output")
+        
+        # Clean and create temporary directories
+        if self.input_dir.exists():
+            shutil.rmtree(self.input_dir)
+        if self.output_dir.exists():
+            shutil.rmtree(self.output_dir)
+        self.input_dir.mkdir(exist_ok=True)
+        self.output_dir.mkdir(exist_ok=True)
+        
+        if not self.inference_script.exists():
+            raise FileNotFoundError(f"Real-ESRGAN inference script not found at {self.inference_script}")
+        
+        print(f"Real-ESRGAN upscaler initialized (outscale: {outscale}x)")
+    
+    def upscale(self, image: Image.Image) -> Image.Image:
+        """
+        Upscale image using Real-ESRGAN inference script.
+        
+        Args:
+            image: PIL Image to upscale
+            
+        Returns:
+            Upscaled PIL Image
+        """
+        # Save input image temporarily
+        input_path = self.input_dir / "input.png"
+        image.save(input_path)
+        
+        # Get the Python executable from the current environment
+        import sys
+        python_exe = sys.executable
+        
+        # Run Real-ESRGAN inference
+        cmd = [
+            python_exe,
+            str(self.inference_script),
+            "-n", "RealESRGAN_x4plus",
+            "-i", str(self.input_dir),
+            "-o", str(self.output_dir),
+            "--outscale", str(self.outscale)
+        ]
+        
+        print(f"  Running Real-ESRGAN inference...")
+        try:
+            subprocess.run(cmd, check=True)
+        except subprocess.CalledProcessError as e:
+            print(f"Real-ESRGAN inference failed with exit code {e.returncode}")
+            raise
+        
+        # Load upscaled image
+        output_path = self.output_dir / "input_out.png"
+        if output_path.exists():
+            upscaled = Image.open(output_path).convert("RGB")
+            return upscaled
+        else:
+            raise FileNotFoundError(f"Upscaled image not found at {output_path}")
+    
+    def cleanup(self):
+        """Clean up temporary directories."""
+        if self.input_dir.exists():
+            shutil.rmtree(self.input_dir)
+        if self.output_dir.exists():
+            shutil.rmtree(self.output_dir)
+
+
 if __name__ == "__main__":
     dataset_dir = Path("data/VisDrone2019-DET-test-dev/images")
     dataset = VisDroneDataset(dataset_dir)
@@ -80,46 +161,85 @@ if __name__ == "__main__":
     plots_dir.mkdir(exist_ok=True)
     
     degrader = ImageDegradation()
+    upscaler = ImageUpscaling(outscale=3.5)
     
-    # Select 5 random images for comparison
-    num_images = min(5, len(dataset))
-    random_indices = random.sample(range(len(dataset)), num_images)
+    try:
+        # Select 5 random images for comparison
+        psnr_results = []
+        num_images = min(5, len(dataset))
+        random_indices = random.sample(range(len(dataset)), num_images)
+        
+        # Create figure with 3 rows (original, degraded, restored) and num_images columns
+        fig, axes = plt.subplots(3, num_images, figsize=(16, 12))
+        if num_images == 1:
+            axes = axes.reshape(3, 1)
+        
+        for i, idx in enumerate(random_indices):
+            original = dataset[idx]
+            
+            # Degrade the image (25% resolution, very low JPEG quality, strong noise)
+            degraded = degrader.degrade(
+                original, 
+                scale=0.25, 
+                quality=20, 
+                add_noise=True, 
+                noise_level=0.05
+            )
+            
+            # Temporarily upscale degraded for visualization (display purposes only)
+            degraded_upscaled = degraded.resize(
+                (original.width, original.height), 
+                Image.Resampling.NEAREST
+            )
+            
+            # Upscale degraded using Real-ESRGAN
+            print(f"Upscaling image {idx}...")
+            restored = upscaler.upscale(degraded)
+            
+            # Display original
+            axes[0, i].imshow(original)
+            axes[0, i].set_title(f"Original [{idx}]")
+            axes[0, i].axis("off")
+            
+            # Display degraded (temporarily upscaled with nearest neighbor)
+            axes[1, i].imshow(degraded_upscaled)
+            axes[1, i].set_title(f"Degraded (0.25x, Q=20)")
+            axes[1, i].axis("off")
+            
+            # Display Real-ESRGAN restored
+            axes[2, i].imshow(restored)
+            axes[2, i].set_title(f"Real-ESRGAN Restored")
+            axes[2, i].axis("off")
+            # Calculate PSNR for evaluation
+            def calculate_psnr(img1, img2):
+                # Resize restored to match original for comparison if necessary
+                if img1.size != img2.size:
+                    img2 = img2.resize(img1.size, Image.Resampling.BICUBIC)
+                
+                i1 = np.array(img1).astype(np.float64)
+                i2 = np.array(img2).astype(np.float64)
+                mse = np.mean((i1 - i2) ** 2)
+                if mse == 0:
+                    return float('inf')
+                return 20 * np.log10(255.0 / np.sqrt(mse))
+
+            psnr_val = calculate_psnr(original, restored)
+            axes[2, i].set_xlabel(f"PSNR: {psnr_val:.2f} dB")
+            psnr_results.append(f"Image {idx}: {psnr_val:.2f} dB")
+            print(f"  PSNR for image {idx}: {psnr_val:.2f} dB")
+        
+        plt.tight_layout()
+        output_path = plots_dir / "degradation_restoration_comparison.png"
+        plt.savefig(output_path, dpi=100, bbox_inches="tight")
+        print(f"Degradation and restoration comparison saved to {output_path}")
+
+        # Log PSNR results to a file
+        log_path = plots_dir / "psnr_results.txt"
+        log_path.write_text("\n".join(psnr_results))
+        print(f"PSNR results logged to {log_path}")
+        plt.show()
     
-    # Create figure with 2 rows (original and degraded) and num_images columns
-    fig, axes = plt.subplots(2, num_images, figsize=(16, 7))
-    if num_images == 1:
-        axes = axes.reshape(2, 1)
-    
-    for i, idx in enumerate(random_indices):
-        original = dataset[idx]
-        
-        # Degrade the image (25% resolution, very low JPEG quality, strong noise)
-        degraded = degrader.degrade(
-            original, 
-            scale=0.25, 
-            quality=20, 
-            add_noise=True, 
-            noise_level=0.05
-        )
-        
-        # Temporarily upscale degraded for visualization (display purposes only)
-        degraded_upscaled = degraded.resize(
-            (original.width, original.height), 
-            Image.Resampling.NEAREST
-        )
-        
-        # Display original
-        axes[0, i].imshow(original)
-        axes[0, i].set_title(f"Original [{idx}]")
-        axes[0, i].axis("off")
-        
-        # Display degraded (upscaled for comparison)
-        axes[1, i].imshow(degraded_upscaled)
-        axes[1, i].set_title(f"Degraded (0.25x, Q=20)")
-        axes[1, i].axis("off")
-    
-    plt.tight_layout()
-    output_path = plots_dir / "degradation_comparison.png"
-    plt.savefig(output_path, dpi=100, bbox_inches="tight")
-    print(f"Degradation comparison saved to {output_path}")
-    plt.show()
+    finally:
+        # Clean up temporary directories
+        upscaler.cleanup()
+        print("Cleanup completed")
