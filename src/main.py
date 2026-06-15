@@ -174,6 +174,8 @@ if __name__ == "__main__":
         fig_orig, axes_orig = plt.subplots(1, num_images, figsize=(16, 4))
         fig_degr, axes_degr = plt.subplots(1, num_images, figsize=(16, 4))
         fig_rest, axes_rest = plt.subplots(1, num_images, figsize=(16, 4))
+        fig_degr.suptitle("Degraded (0.25x, Q=20)")
+        fig_rest.suptitle("Restored")
         
         for i, idx in enumerate(random_indices):
             original = dataset[idx]
@@ -204,12 +206,10 @@ if __name__ == "__main__":
             
             # Display degraded (temporarily upscaled with nearest neighbor)
             axes_degr[i].imshow(degraded_upscaled)
-            axes_degr[i].set_title(f"Degraded (0.25x, Q=20)")
             axes_degr[i].axis("off")
             
             # Display Real-ESRGAN restored
             axes_rest[i].imshow(restored)
-            axes_rest[i].set_title("Restored" if i == num_images // 2 else "")
             axes_rest[i].axis("off")
             # Calculate PSNR for evaluation
             def calculate_psnr(img1, img2):
