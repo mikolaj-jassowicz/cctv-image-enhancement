@@ -8,6 +8,7 @@ import numpy as np
 from io import BytesIO
 import subprocess
 import shutil
+import sys
 
 class VisDroneDataset(Dataset):
     def __init__(self, root: Path, transform=None) -> None:
@@ -116,7 +117,7 @@ class ImageUpscaling:
         image.save(input_path)
         
         # Get the Python executable from the current environment
-        import sys
+        
         python_exe = sys.executable
         
         # Run Real-ESRGAN inference
@@ -169,10 +170,10 @@ if __name__ == "__main__":
         num_images = min(5, len(dataset))
         random_indices = random.sample(range(len(dataset)), num_images)
         
-        # Create figure with 3 rows (original, degraded, restored) and num_images columns
-        fig, axes = plt.subplots(3, num_images, figsize=(16, 12))
-        if num_images == 1:
-            axes = axes.reshape(3, 1)
+        # Create three separate figures
+        fig_orig, axes_orig = plt.subplots(1, num_images, figsize=(16, 4))
+        fig_degr, axes_degr = plt.subplots(1, num_images, figsize=(16, 4))
+        fig_rest, axes_rest = plt.subplots(1, num_images, figsize=(16, 4))
         
         for i, idx in enumerate(random_indices):
             original = dataset[idx]
@@ -197,19 +198,19 @@ if __name__ == "__main__":
             restored = upscaler.upscale(degraded)
             
             # Display original
-            axes[0, i].imshow(original)
-            axes[0, i].set_title(f"Original [{idx}]")
-            axes[0, i].axis("off")
+            axes_orig[i].imshow(original)
+            axes_orig[i].set_title(f"Original [{idx}]")
+            axes_orig[i].axis("off")
             
             # Display degraded (temporarily upscaled with nearest neighbor)
-            axes[1, i].imshow(degraded_upscaled)
-            axes[1, i].set_title(f"Degraded (0.25x, Q=20)")
-            axes[1, i].axis("off")
+            axes_degr[i].imshow(degraded_upscaled)
+            axes_degr[i].set_title(f"Degraded (0.25x, Q=20)")
+            axes_degr[i].axis("off")
             
             # Display Real-ESRGAN restored
-            axes[2, i].imshow(restored)
-            axes[2, i].set_title(f"Real-ESRGAN Restored")
-            axes[2, i].axis("off")
+            axes_rest[i].imshow(restored)
+            axes_rest[i].set_title("Restored" if i == num_images // 2 else "")
+            axes_rest[i].axis("off")
             # Calculate PSNR for evaluation
             def calculate_psnr(img1, img2):
                 # Resize restored to match original for comparison if necessary
@@ -224,14 +225,16 @@ if __name__ == "__main__":
                 return 20 * np.log10(255.0 / np.sqrt(mse))
 
             psnr_val = calculate_psnr(original, restored)
-            axes[2, i].set_xlabel(f"PSNR: {psnr_val:.2f} dB")
+            axes_rest[i].set_xlabel(f"PSNR: {psnr_val:.2f} dB")
             psnr_results.append(f"Image {idx}: {psnr_val:.2f} dB")
             print(f"  PSNR for image {idx}: {psnr_val:.2f} dB")
         
-        plt.tight_layout()
-        output_path = plots_dir / "degradation_restoration_comparison.png"
-        plt.savefig(output_path, dpi=100, bbox_inches="tight")
-        print(f"Degradation and restoration comparison saved to {output_path}")
+        fig_orig.tight_layout()
+        fig_degr.tight_layout()
+        fig_rest.tight_layout()
+        fig_orig.savefig(plots_dir / "original_images.png", dpi=100, bbox_inches="tight")
+        fig_degr.savefig(plots_dir / "degraded_images.png", dpi=100, bbox_inches="tight")
+        fig_rest.savefig(plots_dir / "restored_images.png", dpi=100, bbox_inches="tight")
 
         # Log PSNR results to a file
         log_path = plots_dir / "psnr_results.txt"
