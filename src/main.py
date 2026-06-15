@@ -162,7 +162,7 @@ if __name__ == "__main__":
     plots_dir.mkdir(exist_ok=True)
     
     degrader = ImageDegradation()
-    upscaler = ImageUpscaling(outscale=3.5)
+    upscaler = ImageUpscaling(outscale=4)
     
     try:
         # Select 5 random images for comparison
