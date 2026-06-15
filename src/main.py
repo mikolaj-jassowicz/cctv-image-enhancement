@@ -157,6 +157,8 @@ if __name__ == "__main__":
     dataset_dir = Path("data/VisDrone2019-DET-test-dev/images")
     dataset = VisDroneDataset(dataset_dir)
     print(f"Loaded {len(dataset)} images from {dataset_dir}")
+    if len(dataset) == 0:
+        raise ValueError(f"No images found in {dataset_dir}")
     
     plots_dir = Path("plots")
     plots_dir.mkdir(exist_ok=True)
@@ -171,9 +173,12 @@ if __name__ == "__main__":
         random_indices = random.sample(range(len(dataset)), num_images)
         
         # Create three separate figures
-        fig_orig, axes_orig = plt.subplots(1, num_images, figsize=(16, 4))
-        fig_degr, axes_degr = plt.subplots(1, num_images, figsize=(16, 4))
-        fig_rest, axes_rest = plt.subplots(1, num_images, figsize=(16, 4))
+        fig_orig, axes_orig = plt.subplots(1, num_images, figsize=(16, 4), squeeze=False)
+        fig_degr, axes_degr = plt.subplots(1, num_images, figsize=(16, 4), squeeze=False)
+        fig_rest, axes_rest = plt.subplots(1, num_images, figsize=(16, 4), squeeze=False)
+        axes_orig = axes_orig[0]
+        axes_degr = axes_degr[0]
+        axes_rest = axes_rest[0]
         fig_degr.suptitle("Degraded (0.25x, Q=20)")
         fig_rest.suptitle("Restored")
         
