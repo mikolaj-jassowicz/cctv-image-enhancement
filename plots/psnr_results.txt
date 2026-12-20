@@ -1,0 +1,5 @@
+Image 435: 21.76 dB
+Image 316: 22.60 dB
+Image 638: 20.73 dB
+Image 52: 22.44 dB
+Image 1464: 23.36 dB

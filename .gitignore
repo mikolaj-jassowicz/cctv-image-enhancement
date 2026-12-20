@@ -177,4 +177,4 @@ checkpoints/
 weights/
 data/
 results/
-plots/
+/old-plots
