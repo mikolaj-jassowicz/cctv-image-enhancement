@@ -97,6 +97,7 @@ Results are saved to `plots/psnr_results.txt`. Images are sampled randomly on ea
    ```bash
    python -m venv .venv
    .venv\Scripts\activate        # Windows
+   source .venv/bin/activate     # Linux / macOS
    pip install -r requirements.txt
    pip install pillow matplotlib
    ```
