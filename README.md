@@ -92,7 +92,7 @@ Results are saved to `plots/psnr_results.txt`. Images are sampled randomly on ea
 
 ## Getting started
 
-1. Create a virtual environment and install the dependencies (PyTorch 2.0.1 with CUDA 11.8):
+1. Create a virtual environment with **Python 3.11 or older** (`torch==2.0.1` from `requirements.txt` has no builds for newer Python versions) and install the dependencies (PyTorch 2.0.1 with CUDA 11.8):
 
    ```bash
    python -m venv .venv
@@ -107,6 +107,14 @@ Results are saved to `plots/psnr_results.txt`. Images are sampled randomly on ea
 
    ```bash
    git clone https://github.com/xinntao/Real-ESRGAN.git models/Real-ESRGAN
+   ```
+
+   Then install Real-ESRGAN in development mode (required on every operating system). This step generates `realesrgan/version.py`, which is not part of the Git repository; without it `src/main.py` fails with `ModuleNotFoundError: No module named 'realesrgan.version'`:
+
+   ```bash
+   cd models/Real-ESRGAN
+   python setup.py develop
+   cd ../..
    ```
 
 4. Run the script **from the project root** (it uses relative paths):
